@@ -1,124 +1,62 @@
-// Java program to demonstrate the creation
-// of Encryption and Decryption with Java AES
-import java.nio.charset.StandardCharsets;
-import java.security.spec.KeySpec;
-import java.util.Base64;
 import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
-import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.IvParameterSpec;
-import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.Base64;
 
-class AES {
-    // Class private variables
-    private static final String SECRET_KEY
-            = "my_super_secret_key_ho_ho_ho";
+public class AES {
+    private static final String ALGORITHM = "AES";
+    private static final String TRANSFORMATION = "AES/CBC/PKCS5Padding";
+    private static final int KEY_SIZE = 128;   // bits
+    private static final int IV_SIZE = 16;     // bytes
 
-    private static final String SALT = "ssshhhhhhhhhhh!!!!";
-
-    // This method use to encrypt to string
-    public static String encrypt(String strToEncrypt)
-    {
-        try {
-
-            // Create default byte array
-            byte[] iv = { 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0 };
-            IvParameterSpec ivspec
-                    = new IvParameterSpec(iv);
-
-            // Create SecretKeyFactory object
-            SecretKeyFactory factory
-                    = SecretKeyFactory.getInstance(
-                    "PBKDF2WithHmacSHA256");
-
-            // Create KeySpec object and assign with
-            // constructor
-            KeySpec spec = new PBEKeySpec(
-                    SECRET_KEY.toCharArray(), SALT.getBytes(),
-                    65536, 256);
-            SecretKey tmp = factory.generateSecret(spec);
-            SecretKeySpec secretKey = new SecretKeySpec(
-                    tmp.getEncoded(), "AES");
-
-            Cipher cipher = Cipher.getInstance(
-                    "AES/CBC/PKCS5Padding");
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey,
-                    ivspec);
-            // Return encrypted string
-            return Base64.getEncoder().encodeToString(
-                    cipher.doFinal(strToEncrypt.getBytes(
-                            StandardCharsets.UTF_8)));
-        }
-        catch (Exception e) {
-            System.out.println("Error while encrypting: "
-                    + e.toString());
-        }
-        return null;
+    public static SecretKey generateKey() throws NoSuchAlgorithmException {
+        KeyGenerator gen = KeyGenerator.getInstance(ALGORITHM);
+        gen.init(KEY_SIZE);
+        return gen.generateKey();
     }
 
-    // This method use to decrypt to string
-    public static String decrypt(String strToDecrypt)
-    {
-        try {
-
-            // Default byte array
-            byte[] iv = { 0, 0, 0, 0, 0, 0, 0, 0,
-                    0, 0, 0, 0, 0, 0, 0, 0 };
-            // Create IvParameterSpec object and assign with
-            // constructor
-            IvParameterSpec ivspec
-                    = new IvParameterSpec(iv);
-
-            // Create SecretKeyFactory Object
-            SecretKeyFactory factory
-                    = SecretKeyFactory.getInstance(
-                    "PBKDF2WithHmacSHA256");
-
-            // Create KeySpec object and assign with
-            // constructor
-            KeySpec spec = new PBEKeySpec(
-                    SECRET_KEY.toCharArray(), SALT.getBytes(),
-                    65536, 256);
-            SecretKey tmp = factory.generateSecret(spec);
-            SecretKeySpec secretKey = new SecretKeySpec(
-                    tmp.getEncoded(), "AES");
-
-            Cipher cipher = Cipher.getInstance(
-                    "AES/CBC/PKCS5PADDING");
-            cipher.init(Cipher.DECRYPT_MODE, secretKey,
-                    ivspec);
-            // Return decrypted string
-            return new String(cipher.doFinal(
-                    Base64.getDecoder().decode(strToDecrypt)));
-        }
-        catch (Exception e) {
-            System.out.println("Error while decrypting: "
-                    + e.toString());
-        }
-        return null;
+    public static String keyToString(SecretKey key) {
+        return Base64.getEncoder().encodeToString(key.getEncoded());
     }
-}
 
-// driver code
-public class Main {
-    public static void main(String[] args)
-    {
-        // Create String variables
-        String originalString = "GeeksforGeeks";
+    public static SecretKey stringToKey(String keyText) {
+        byte[] bytes = Base64.getDecoder().decode(keyText.trim()); // throws IllegalArgumentException if not valid Base64
+        if (bytes.length != KEY_SIZE / 8) {
+            throw new IllegalArgumentException("Key is the wrong length.");
+        }
+        return new SecretKeySpec(bytes, ALGORITHM);
+    }
 
-        // Call encryption method
-        String encryptedString
-                = AES.encrypt(originalString);
+    public static void encryptFile(Path input, Path output, SecretKey key)
+            throws IOException, GeneralSecurityException {
 
-        // Call decryption method
-        String decryptedString
-                = AES.decrypt(encryptedString);
+        byte[] fileData = Files.readAllBytes(input);
 
-        // Print all strings
-        System.out.println(originalString);
-        System.out.println(encryptedString);
-        System.out.println(decryptedString);
+        byte[] iv = new byte[IV_SIZE];
+        new SecureRandom().nextBytes(iv);
+
+        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+        cipher.init(Cipher.ENCRYPT_MODE, key, new IvParameterSpec(iv));
+        byte[] encrypted = cipher.doFinal(fileData);
+
+        // write IV first, then ciphertext
+        byte[] combined = new byte[IV_SIZE + encrypted.length];
+        System.arraycopy(iv, 0, combined, 0, IV_SIZE);
+        System.arraycopy(encrypted, 0, combined, IV_SIZE, encrypted.length);
+        Files.write(output, combined);
+    }
+
+    public static void decryptFile(Path input, Path output, SecretKey key)
+            throws IOException, GeneralSecurityException {
+        byte[] fileData = Files.readAllBytes(input);
     }
 }
